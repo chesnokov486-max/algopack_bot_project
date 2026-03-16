@@ -20,12 +20,10 @@ class AlgoPackClient:
     поэтому делаем это автоматически внутри клиента.
     """
 
-    def __init__(self, http=None) -> None:
-        self.http = http
+    def __init__(self, api_key: str) -> None:
         self._cache: Dict[Tuple[str, str, str], List[dict]] = {}
 
-        token = getattr(http, "api_key", "") if http is not None else ""
-        token = (token or "").strip()
+        token = (api_key or "").strip()
         if token.startswith("Bearer "):
             token = token[len("Bearer "):].strip()
 
@@ -35,6 +33,7 @@ class AlgoPackClient:
             )
 
         session.TOKEN = token
+        logger.info("AlgoPack client initialized via moexalgo")
 
         self._markets = {
             "eq": Market("EQ"),

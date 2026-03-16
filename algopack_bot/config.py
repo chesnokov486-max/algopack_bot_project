@@ -39,8 +39,10 @@ def load_settings() -> Settings:
     env_path = base_dir / ".env"
 
     load_dotenv(dotenv_path=env_path, override=False)
+    load_dotenv(override=False)
 
     default_db = str(base_dir / "data" / "signals.db")
+    poll_interval_raw = os.getenv("POLL_INTERVAL_SEC") or os.getenv("REQUEST_INTERVAL") or "60"
 
     return Settings(
         api_key=os.getenv("ALGOPACK_API_KEY", "").strip(),
@@ -49,7 +51,7 @@ def load_settings() -> Settings:
             ["SBER", "LKOH", "GMKN", "VTBR", "NLMK", "PLZL", "YDEX", "TRNFP", "SI", "RI", "MX"],
         )],
         markets=[x.lower() for x in _split_csv(os.getenv("MARKETS"), ["eq", "fo"])],
-        poll_interval_sec=int(os.getenv("REQUEST_INTERVAL", "60")),
+        poll_interval_sec=int(poll_interval_raw),
         min_score_to_notify=float(os.getenv("MIN_SCORE_TO_NOTIFY", "55")),
         dedup_window_min=int(os.getenv("DEDUP_WINDOW_MIN", "5")),
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
