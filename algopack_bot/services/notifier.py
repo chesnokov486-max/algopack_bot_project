@@ -33,7 +33,11 @@ class Notifier:
             "chat_id": self.chat_id,
             "text": text,
         }
+
         try:
-            requests.post(url, json=payload, timeout=15)
+            response = requests.post(url, json=payload, timeout=15)
+            response.raise_for_status()
+            print("Telegram sent:", response.text)
         except Exception as exc:
-            logger.warning("Telegram send failed: %s", exc)
+            print("Telegram send failed:", exc)
+            raise
