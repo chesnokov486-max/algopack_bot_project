@@ -4,41 +4,108 @@ import logging
 from datetime import datetime
 from typing import Dict, List, Tuple
 
-from algopack_bot.clients.http_client import HTTPClient
-from algopack_bot.core.iss import extract_table
+from moexalgo import Market, session
 
 logger = logging.getLogger(__name__)
 
 
 class AlgoPackClient:
-    BASE = "https://apim.moex.com/iss/datashop/algopack"
+    """
+    Клиент Algopack через официальную библиотеку moexalgo.
 
-    def __init__(self, http: HTTPClient) -> None:
+    В .env можно хранить:
+        ALGOPACK_API_KEY=Bearer xxxxx
+
+    Для moexalgo префикс Bearer нужно убрать,
+    поэтому делаем это автоматически внутри клиента.
+    """
+
+    def __init__(self, http=None) -> None:
         self.http = http
         self._cache: Dict[Tuple[str, str, str], List[dict]] = {}
 
+        token = getattr(http, "api_key", "") if http is not None else ""
+        token = (token or "").strip()
+        if token.startswith("Bearer "):
+            token = token[len("Bearer "):].strip()
+
+        if not token:
+            raise ValueError(
+                "Пустой API token. Проверь ALGOPACK_API_KEY в .env"
+            )
+
+        session.TOKEN = token
+
+        self._markets = {
+            "eq": Market("EQ"),
+            "fo": Market("FO"),
+            "fx": Market("FX"),
+        }
+
     def get_megaalerts(self, market: str, date_str: str) -> List[dict]:
-        return self._fetch_table(market, "megaalerts", date_str)
+        return self._fetch_market_dataset(
+            market=market,
+            dataset="alerts",
+            date_str=date_str,
+        )
 
     def get_obstats(self, market: str, date_str: str) -> List[dict]:
-        return self._fetch_table(market, "obstats", date_str)
+        return self._fetch_market_dataset(
+            market=market,
+            dataset="obstats",
+            date_str=date_str,
+        )
 
     def get_trade_stats(self, market: str, date_str: str) -> List[dict]:
-        return self._fetch_table(market, "tradestats", date_str)
+        return self._fetch_market_dataset(
+            market=market,
+            dataset="tradestats",
+            date_str=date_str,
+        )
 
     def get_futoi(self, date_str: str) -> List[dict]:
-        return self._fetch_table("fo", "futoi", date_str)
+        return self._fetch_market_dataset(
+            market="fo",
+            dataset="futoi",
+            date_str=date_str,
+        )
 
-    def _fetch_table(self, market: str, dataset: str, date_str: str) -> List[dict]:
-        key = (market, dataset, date_str)
-        if key in self._cache:
-            return self._cache[key]
+    def _fetch_market_dataset(
+        self,
+        market: str,
+        dataset: str,
+        date_str: str,
+    ) -> List[dict]:
+        market_key = market.lower()
+        cache_key = (market_key, dataset, date_str)
 
-        url = f"{self.BASE}/{market}/{dataset}.json"
-        payload = self.http.get_json(url, params={"date": date_str})
-        table_name, rows = extract_table(payload)
-        logger.info("Fetched %s/%s (%s rows, table=%s)", market, dataset, len(rows), table_name)
-        self._cache[key] = rows
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        if market_key not in self._markets:
+            raise ValueError(f"Unsupported market: {market}")
+
+        m = self._markets[market_key]
+
+        if dataset == "alerts":
+            rows = list(m.alerts(date=date_str, latest=True, native=True))
+        elif dataset == "obstats":
+            rows = list(m.obstats(date=date_str, latest=True, native=True))
+        elif dataset == "tradestats":
+            rows = list(m.tradestats(date=date_str, latest=True, native=True))
+        elif dataset == "futoi":
+            rows = list(m.futoi(date=date_str, native=True))
+        else:
+            raise ValueError(f"Unsupported dataset: {dataset}")
+
+        logger.info(
+            "Fetched %s/%s (%s rows)",
+            market_key,
+            dataset,
+            len(rows),
+        )
+
+        self._cache[cache_key] = rows
         return rows
 
     def clear_cache(self) -> None:
