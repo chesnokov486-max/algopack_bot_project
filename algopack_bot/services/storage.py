@@ -4,12 +4,10 @@ import json
 import sqlite3
 from pathlib import Path
 
-from algopack_bot.core.models import SignalEvent
-
 
 class SQLiteStorage:
-    def __init__(self, db_path: Path) -> None:
-        self.db_path = db_path
+    def __init__(self, db_path: str) -> None:
+        self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
@@ -22,39 +20,50 @@ class SQLiteStorage:
                     event_time TEXT NOT NULL,
                     market TEXT NOT NULL,
                     ticker TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    direction TEXT,
-                    score INTEGER NOT NULL,
+                    signal_type TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    score REAL NOT NULL,
                     confidence TEXT NOT NULL,
-                    headline TEXT NOT NULL,
-                    reasons_json TEXT NOT NULL,
-                    raw_json TEXT NOT NULL,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                    message TEXT NOT NULL,
+                    reasons TEXT,
+                    raw_payload TEXT
                 )
                 """
             )
             conn.commit()
 
-    def save_signal(self, signal: SignalEvent) -> None:
+    def save_signal(self, signal) -> None:
+        reasons_json = json.dumps(signal.reasons, ensure_ascii=False)
+        raw_payload_json = json.dumps(signal.raw_payload, ensure_ascii=False)
+
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
                 """
                 INSERT INTO signals (
-                    event_time, market, ticker, event_type, direction, score,
-                    confidence, headline, reasons_json, raw_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    event_time,
+                    market,
+                    ticker,
+                    signal_type,
+                    direction,
+                    score,
+                    confidence,
+                    message,
+                    reasons,
+                    raw_payload
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    signal.event_time.isoformat(),
+                    signal.event_time.strftime("%Y-%m-%d %H:%M:%S"),
                     signal.market,
                     signal.ticker,
-                    signal.event_type,
+                    signal.signal_type,
                     signal.direction,
                     signal.score,
                     signal.confidence,
-                    signal.headline,
-                    json.dumps(signal.reasons, ensure_ascii=False),
-                    json.dumps(signal.raw, ensure_ascii=False),
+                    signal.message,
+                    reasons_json,
+                    raw_payload_json,
                 ),
             )
             conn.commit()
