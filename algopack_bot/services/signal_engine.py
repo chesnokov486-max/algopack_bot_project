@@ -1,57 +1,120 @@
 from __future__ import annotations
 
-from algopack_bot.core.models import AlertEvent, ContextSnapshot, SignalEvent
+from dataclasses import dataclass
+from datetime import datetime
+
+
+@dataclass
+class SignalEvent:
+    ticker: str
+    signal_type: str
+    direction: str
+    score: float
+    confidence: str
+    message: str
+    event_time: datetime
+    reasons: list[str]
+    market: str
+    raw_payload: dict
 
 
 class SignalEngine:
-    def build_signal(self, alert: AlertEvent, context: ContextSnapshot) -> SignalEvent:
-        score = alert.score_hint
-        reasons: list[str] = [f"Базовый MegaAlert: {alert.event_type}"]
+    def build_signal(self, alert, context) -> SignalEvent:
+        score = 40.0
+        reasons: list[str] = []
 
-        if alert.direction == "up":
-            reasons.append("Направление сигнала: вверх")
-        elif alert.direction == "down":
-            reasons.append("Направление сигнала: вниз")
+        alert_type = (alert.event_type or "").lower()
+
+        # Базовая оценка по типу alert
+        if "99_9_pctl" in alert_type:
+            score += 25
+            reasons.append("экстремальный перцентильный сигнал")
+        elif "high" in alert_type or "low" in alert_type:
+            score += 18
+            reasons.append("выход к экстремуму")
+        elif "change" in alert_type:
+            score += 15
+            reasons.append("аномальное изменение показателя")
+
+        # Направление / объём
+        if "vol_b" in alert_type or "bid" in alert_type:
+            score += 10
+            reasons.append("давление покупателей")
+        if "vol_s" in alert_type or "ask" in alert_type:
+            score += 10
+            reasons.append("давление продавцов")
+        if "oi_" in alert_type:
+            score += 12
+            reasons.append("аномалия по открытому интересу")
+
+        # Сила отклонения value vs threshold
+        if alert.value is not None and alert.threshold is not None:
+            try:
+                diff = abs(alert.value - alert.threshold)
+                base = abs(alert.threshold) if abs(alert.threshold) > 1e-9 else 1.0
+                rel = diff / base
+
+                if rel >= 0.20:
+                    score += 15
+                    reasons.append("сильное превышение порога")
+                elif rel >= 0.05:
+                    score += 8
+                    reasons.append("умеренное превышение порога")
+            except Exception:
+                pass
+
+        # Контекст из obstats/futoi, если есть
+        if context is not None:
+            imbalance = getattr(context, "imbalance_val", None)
+            if imbalance is not None:
+                if alert.direction == "up" and imbalance > 0.10:
+                    score += 8
+                    reasons.append("стакан подтверждает рост")
+                elif alert.direction == "down" and imbalance < -0.10:
+                    score += 8
+                    reasons.append("стакан подтверждает снижение")
+
+            oi_bias = getattr(context, "oi_bias", None)
+            if oi_bias:
+                score += 5
+                reasons.append(f"подтверждение FUTOI: {oi_bias}")
+
+        # Ограничение диапазона
+        score = max(0.0, min(score, 100.0))
+
+        if score >= 80:
+            confidence = "high"
+        elif score >= 60:
+            confidence = "medium"
         else:
-            reasons.append("Направление не удалось определить точно")
-            score -= 5
+            confidence = "low"
 
-        if context.orderbook_bias:
-            if alert.direction and context.orderbook_bias == alert.direction:
-                score += 15
-                reasons.append(f"Стакан подтверждает движение: {context.orderbook_details}")
-            else:
-                score -= 10
-                reasons.append(f"Стакан противоречит сигналу: {context.orderbook_details}")
+        message = self._build_message(alert, score, confidence, reasons)
 
-        if context.oi_change_hint:
-            if alert.direction and context.oi_change_hint == alert.direction:
-                score += 20
-                reasons.append(f"FUTOI подтверждает направление: {context.oi_details}")
-            else:
-                score -= 8
-                reasons.append(f"FUTOI не подтверждает направление: {context.oi_details}")
-
-        confidence = self._confidence(score)
         return SignalEvent(
-            market=alert.market,
             ticker=alert.ticker,
-            event_type=alert.event_type,
+            signal_type=alert.event_type,
             direction=alert.direction,
-            event_time=alert.event_time,
-            score=max(score, 0),
+            score=score,
             confidence=confidence,
-            headline=alert.headline,
+            message=message,
+            event_time=alert.event_time,
             reasons=reasons,
-            raw=alert.raw,
+            market=alert.market,
+            raw_payload=alert.raw_payload,
         )
 
-    @staticmethod
-    def _confidence(score: int) -> str:
-        if score >= 80:
-            return "strong"
-        if score >= 60:
-            return "working"
-        if score >= 40:
-            return "weak"
-        return "noise"
+    def _build_message(self, alert, score: float, confidence: str, reasons: list[str]) -> str:
+        value_part = f"value={alert.value}" if alert.value is not None else "value=?"
+        threshold_part = (
+            f"threshold={alert.threshold}" if alert.threshold is not None else "threshold=?"
+        )
+
+        reasons_text = "; ".join(reasons) if reasons else "без доп. подтверждений"
+
+        return (
+            f"[{alert.market.upper()}] {alert.ticker} | {alert.event_type} | "
+            f"dir={alert.direction} | score={score:.0f} | {confidence}\n"
+            f"{value_part}, {threshold_part}\n"
+            f"{reasons_text}"
+        )
