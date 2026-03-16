@@ -5,7 +5,6 @@ import time
 from datetime import datetime
 
 from algopack_bot.clients.algopack_client import AlgoPackClient
-from algopack_bot.clients.http_client import HTTPClient
 from algopack_bot.config import load_settings
 from algopack_bot.logging_setup import configure_logging
 from algopack_bot.services.context_builder import ContextBuilder
@@ -23,12 +22,9 @@ def main() -> None:
     configure_logging(settings.log_level)
 
     if not settings.api_key or not settings.api_key.startswith("Bearer "):
-        raise SystemExit(
-            "Нужно заполнить ALGOPACK_API_KEY в .env в формате: Bearer ваш_токен"
-        )
+        raise SystemExit("Нужно заполнить ALGOPACK_API_KEY в .env в формате: Bearer ваш_токен")
 
-    http = HTTPClient(api_key=settings.api_key)
-    client = AlgoPackClient(http)
+    client = AlgoPackClient(settings.api_key)
     normalizer = AlertNormalizer()
     context_builder = ContextBuilder()
     engine = SignalEngine()
@@ -51,38 +47,44 @@ def main() -> None:
             market_obstats: dict[str, list[dict]] = {}
 
             for market in settings.markets:
-                try:
-                    market_alerts[market] = client.get_megaalerts(market, date_str)
-                except Exception as exc:
-                    logger.exception("Failed to get megaalerts for %s: %s", market, exc)
-                    market_alerts[market] = []
-                try:
-                    market_obstats[market] = client.get_obstats(market, date_str)
-                except Exception as exc:
-                    logger.warning("OBStats unavailable for %s: %s", market, exc)
-                    market_obstats[market] = []
+                logger.info("Fetching %s alerts...", market)
+                market_alerts[market] = client.get_megaalerts(market, date_str)
+                logger.info("Fetched %s alerts: %s rows", market, len(market_alerts[market]))
 
-            try:
-                futoi_rows = client.get_futoi(date_str) if "fo" in settings.markets else []
-            except Exception as exc:
-                logger.warning("FUTOI unavailable: %s", exc)
+                logger.info("Fetching %s obstats...", market)
+                market_obstats[market] = client.get_obstats(market, date_str)
+                logger.info("Fetched %s obstats: %s rows", market, len(market_obstats[market]))
+
+            if "fo" in settings.markets:
+                logger.info("Fetching fo futoi...")
+                futoi_rows = client.get_futoi(date_str)
+                logger.info("Fetched fo futoi: %s rows", len(futoi_rows))
+            else:
                 futoi_rows = []
 
+            logger.info("Building context indexes...")
             context_builder.build_indexes(market_obstats, futoi_rows)
+            logger.info("Context indexes built")
 
             total_normalized = 0
             total_sent = 0
+
             for market, rows in market_alerts.items():
+                logger.info("Normalizing %s alerts...", market)
                 alerts = normalizer.normalize(market, rows, settings.watchlist)
+                logger.info("Normalized %s alerts: %s", market, len(alerts))
                 total_normalized += len(alerts)
+
                 for alert in alerts:
                     context = context_builder.get_context(alert.market, alert.ticker)
                     signal = engine.build_signal(alert, context)
                     storage.save_signal(signal)
+
                     if signal.score < settings.min_score_to_notify:
                         continue
                     if not deduplicator.should_send(signal):
                         continue
+
                     notifier.notify_signal(signal)
                     total_sent += 1
 
@@ -92,6 +94,7 @@ def main() -> None:
                 total_sent,
                 date_str,
             )
+
         except KeyboardInterrupt:
             logger.info("Bot stopped by user")
             return
