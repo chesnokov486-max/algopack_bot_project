@@ -38,7 +38,7 @@ class Notifier:
             response = requests.post(url, json=payload, timeout=15)
             response.raise_for_status()
             # print("Telegram sent:", response.text)
-            print("Telegram sent:")
+            print("Telegram sent")
         except Exception as exc:
             print("Telegram send failed:", exc)
             raise

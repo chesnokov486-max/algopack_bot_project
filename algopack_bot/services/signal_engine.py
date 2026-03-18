@@ -114,7 +114,7 @@ class SignalEngine:
 
         return (
             f"[{alert.market.upper()}] {alert.ticker} | {alert.event_type} | "
-            f"dir={alert.direction} | score={score:.0f} | {confidence}\n"
+            f"dir={alert.direction} | score={score:.0f} | confidence={confidence}\n"
             f"{value_part}, {threshold_part}\n"
             f"{reasons_text}"
         )
