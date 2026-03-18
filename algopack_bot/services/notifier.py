@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import requests
 
@@ -19,13 +20,16 @@ class Notifier:
         self.print_to_console = print_to_console
 
     def notify_signal(self, signal) -> None:
+        self.notify_text(signal.message)
+
+    def notify_text(self, text: str) -> None:
         if self.print_to_console:
             print("\n" + "=" * 80)
-            print(signal.message)
+            print(text)
             print("=" * 80)
 
         if self.bot_token and self.chat_id:
-            self._send_telegram(signal.message)
+            self._send_telegram(text)
 
     def _send_telegram(self, text: str) -> None:
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
@@ -33,12 +37,30 @@ class Notifier:
             "chat_id": self.chat_id,
             "text": text,
         }
-
         try:
             response = requests.post(url, json=payload, timeout=15)
+            if response.status_code == 429:
+                retry_after = self._extract_retry_after(response)
+                logger.warning(
+                    "Telegram rate limit hit, retry_after=%s sec, response=%s",
+                    retry_after,
+                    response.text,
+                )
+                time.sleep(retry_after)
+                response = requests.post(url, json=payload, timeout=15)
+
             response.raise_for_status()
-            # print("Telegram sent:", response.text)
-            print("Telegram sent")
         except Exception as exc:
-            print("Telegram send failed:", exc)
-            raise
+            logger.warning("Telegram send failed: %s", exc)
+
+    def _extract_retry_after(self, response) -> int:
+        try:
+            payload = response.json()
+        except ValueError:
+            return 3
+
+        retry_after = payload.get("parameters", {}).get("retry_after", 3)
+        try:
+            return max(int(retry_after), 1)
+        except (TypeError, ValueError):
+            return 3

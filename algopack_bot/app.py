@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import defaultdict
 from datetime import datetime
 
 from algopack_bot.clients.algopack_client import AlgoPackClient
@@ -68,6 +69,7 @@ def main() -> None:
 
             total_normalized = 0
             total_sent = 0
+            pending_notifications: dict[tuple[str, str], list] = defaultdict(list)
 
             for market, rows in market_alerts.items():
                 logger.info("Normalizing %s alerts...", market)
@@ -85,8 +87,12 @@ def main() -> None:
                     if not deduplicator.should_send(signal):
                         continue
 
-                    notifier.notify_signal(signal)
-                    total_sent += 1
+                    pending_notifications[(signal.market, signal.ticker)].append(signal)
+
+            for (market, ticker), signals in pending_notifications.items():
+                message = engine.build_batch_message(market, ticker, signals)
+                notifier.notify_text(message)
+                total_sent += 1
 
             logger.info(
                 "Cycle finished: normalized=%s, sent=%s, date=%s",

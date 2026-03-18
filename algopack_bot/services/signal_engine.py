@@ -113,8 +113,46 @@ class SignalEngine:
         reasons_text = "; ".join(reasons) if reasons else "без доп. подтверждений"
 
         return (
-            f"[{alert.market.upper()}] {alert.ticker} | {alert.event_type} | "
-            f"dir={alert.direction} | score={score:.0f} | confidence={confidence}\n"
+            f"[{alert.market.upper()}] {alert.ticker} | t={alert.event_time_label} | {alert.event_type} | "
+            f"dir={alert.direction} | score={score:.0f} | {confidence}\n"
             f"{value_part}, {threshold_part}\n"
             f"{reasons_text}"
         )
+
+    def build_batch_message(self, market: str, ticker: str, signals: list[SignalEvent]) -> str:
+        ordered = sorted(signals, key=lambda item: item.event_time)
+        first_time = ordered[0].event_time.strftime("%Y-%m-%d %H:%M:%S")
+        last_time = ordered[-1].event_time.strftime("%Y-%m-%d %H:%M:%S")
+
+        lines = [
+            f"[{market.upper()}] {ticker}",
+            f"Аномалий за цикл: {len(ordered)}",
+            f"Интервал событий: {first_time} .. {last_time}",
+            "",
+        ]
+
+        for signal in ordered:
+            raw_time = signal.raw_payload.get("systime")
+            if not raw_time:
+                tradedate = signal.raw_payload.get("tradedate")
+                tradetime = signal.raw_payload.get("tradetime")
+                raw_time = f"{tradedate} {tradetime}".strip() if tradedate and tradetime else ""
+
+            value_text = f"value={signal.raw_payload.get('value')}" if signal.raw_payload.get("value") not in (None, "") else "value=?"
+            threshold_text = (
+                f"threshold={signal.raw_payload.get('threshold')}"
+                if signal.raw_payload.get("threshold") not in (None, "")
+                else "threshold=?"
+            )
+            reasons_text = "; ".join(signal.reasons) if signal.reasons else "без доп. подтверждений"
+            time_text = raw_time or signal.event_time.strftime("%Y-%m-%d %H:%M:%S")
+
+            lines.append(
+                f"{time_text} | {signal.signal_type} | dir={signal.direction} | "
+                f"score={signal.score:.0f} | {signal.confidence}"
+            )
+            lines.append(f"{value_text}, {threshold_text}")
+            lines.append(reasons_text)
+            lines.append("")
+
+        return "\n".join(lines).strip()

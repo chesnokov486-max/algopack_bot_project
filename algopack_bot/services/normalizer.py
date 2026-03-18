@@ -11,6 +11,7 @@ class AlertEvent:
     ticker: str
     event_type: str
     event_time: datetime
+    event_time_label: str
     direction: str
     threshold: float | None
     value: float | None
@@ -43,6 +44,7 @@ class AlertNormalizer:
             tradetime = row.get("tradetime")
 
             event_time = self._parse_dt(systime, tradedate, tradetime)
+            event_time_label = self._build_time_label(systime, tradedate, tradetime, event_time)
             direction = self._infer_direction(alert_type, row)
 
             result.append(
@@ -51,6 +53,7 @@ class AlertNormalizer:
                     ticker=ticker,
                     event_type=alert_type,
                     event_time=event_time,
+                    event_time_label=event_time_label,
                     direction=direction,
                     threshold=self._to_float(row.get("threshold")),
                     value=self._to_float(row.get("value")),
@@ -81,21 +84,41 @@ class AlertNormalizer:
 
     def _parse_dt(self, systime, tradedate, tradetime) -> datetime:
         if systime:
-            try:
-                return datetime.strptime(str(systime), "%Y-%m-%d %H:%M:%S")
-            except ValueError:
-                pass
+            parsed = self._try_parse_datetime(str(systime))
+            if parsed is not None:
+                return parsed
 
         if tradedate and tradetime:
-            try:
-                return datetime.strptime(
-                    f"{tradedate} {tradetime}",
-                    "%Y-%m-%d %H:%M:%S"
-                )
-            except ValueError:
-                pass
+            parsed = self._try_parse_datetime(f"{tradedate} {tradetime}")
+            if parsed is not None:
+                return parsed
 
         return datetime.now()
+
+    def _build_time_label(self, systime, tradedate, tradetime, event_time: datetime) -> str:
+        if systime:
+            return str(systime).strip()
+        if tradedate and tradetime:
+            return f"{tradedate} {tradetime}".strip()
+        return event_time.strftime("%Y-%m-%d %H:%M:%S")
+
+    def _try_parse_datetime(self, value: str) -> datetime | None:
+        candidate = value.strip()
+        if not candidate:
+            return None
+
+        for fmt in (
+            "%Y-%m-%d %H:%M:%S.%f",
+            "%Y-%m-%d %H:%M:%S",
+            "%Y-%m-%dT%H:%M:%S.%f",
+            "%Y-%m-%dT%H:%M:%S",
+        ):
+            try:
+                return datetime.strptime(candidate, fmt)
+            except ValueError:
+                continue
+
+        return None
 
     def _to_float(self, value):
         try:
