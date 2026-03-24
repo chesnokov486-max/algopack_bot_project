@@ -84,6 +84,16 @@ def main() -> None:
 
                     if signal.score < settings.min_score_to_notify:
                         continue
+                    if storage.was_notification_sent(signal.fingerprint):
+                        logger.info(
+                            "Skip signal already sent to Telegram earlier: market=%s ticker=%s type=%s event_time=%s fingerprint=%s",
+                            signal.market,
+                            signal.ticker,
+                            signal.signal_type,
+                            signal.event_time.strftime("%Y-%m-%d %H:%M:%S"),
+                            signal.fingerprint[:12],
+                        )
+                        continue
                     if not deduplicator.should_send(signal):
                         continue
 
@@ -91,8 +101,9 @@ def main() -> None:
 
             for (market, ticker), signals in pending_notifications.items():
                 message = engine.build_batch_message(market, ticker, signals)
-                notifier.notify_text(message)
-                total_sent += 1
+                if notifier.notify_text(message):
+                    storage.mark_notifications_sent(signals)
+                    total_sent += 1
 
             logger.info(
                 "Cycle finished: normalized=%s, sent=%s, date=%s",

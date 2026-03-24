@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 
@@ -27,6 +28,18 @@ class SQLiteStorage:
                     message TEXT NOT NULL,
                     reasons TEXT,
                     raw_payload TEXT
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS telegram_notifications (
+                    signal_fingerprint TEXT PRIMARY KEY,
+                    market TEXT NOT NULL,
+                    ticker TEXT NOT NULL,
+                    signal_type TEXT NOT NULL,
+                    event_time TEXT NOT NULL,
+                    sent_at TEXT NOT NULL
                 )
                 """
             )
@@ -65,5 +78,52 @@ class SQLiteStorage:
                     reasons_json,
                     raw_payload_json,
                 ),
+            )
+            conn.commit()
+
+    def was_notification_sent(self, fingerprint: str) -> bool:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute(
+                """
+                SELECT 1
+                FROM telegram_notifications
+                WHERE signal_fingerprint = ?
+                LIMIT 1
+                """,
+                (fingerprint,),
+            ).fetchone()
+        return row is not None
+
+    def mark_notifications_sent(self, signals: list) -> None:
+        if not signals:
+            return
+
+        sent_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        rows = [
+            (
+                signal.fingerprint,
+                signal.market,
+                signal.ticker,
+                signal.signal_type,
+                signal.event_time.strftime("%Y-%m-%d %H:%M:%S"),
+                sent_at,
+            )
+            for signal in signals
+        ]
+
+        with sqlite3.connect(self.db_path) as conn:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO telegram_notifications (
+                    signal_fingerprint,
+                    market,
+                    ticker,
+                    signal_type,
+                    event_time,
+                    sent_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                rows,
             )
             conn.commit()

@@ -19,19 +19,21 @@ class Notifier:
         self.chat_id = (chat_id or "").strip()
         self.print_to_console = print_to_console
 
-    def notify_signal(self, signal) -> None:
-        self.notify_text(signal.message)
+    def notify_signal(self, signal) -> bool:
+        return self.notify_text(signal.message)
 
-    def notify_text(self, text: str) -> None:
+    def notify_text(self, text: str) -> bool:
         if self.print_to_console:
             print("\n" + "=" * 80)
             print(text)
             print("=" * 80)
 
         if self.bot_token and self.chat_id:
-            self._send_telegram(text)
+            return self._send_telegram(text)
 
-    def _send_telegram(self, text: str) -> None:
+        return self.print_to_console
+
+    def _send_telegram(self, text: str) -> bool:
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
         payload = {
             "chat_id": self.chat_id,
@@ -50,8 +52,10 @@ class Notifier:
                 response = requests.post(url, json=payload, timeout=15)
 
             response.raise_for_status()
+            return True
         except Exception as exc:
             logger.warning("Telegram send failed: %s", exc)
+            return False
 
     def _extract_retry_after(self, response) -> int:
         try:

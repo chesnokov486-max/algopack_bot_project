@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -16,6 +18,7 @@ class SignalEvent:
     reasons: list[str]
     market: str
     raw_payload: dict
+    fingerprint: str
 
 
 class SignalEngine:
@@ -102,6 +105,7 @@ class SignalEngine:
             reasons=reasons,
             market=alert.market,
             raw_payload=alert.raw_payload,
+            fingerprint=self._build_fingerprint(alert),
         )
 
     def _build_message(self, alert, score: float, confidence: str, reasons: list[str]) -> str:
@@ -156,3 +160,18 @@ class SignalEngine:
             lines.append("")
 
         return "\n".join(lines).strip()
+
+    def _build_fingerprint(self, alert) -> str:
+        payload = {
+            "market": alert.market,
+            "ticker": alert.ticker,
+            "event_type": alert.event_type,
+            "direction": alert.direction,
+            "event_time_label": alert.event_time_label,
+            "event_time": alert.event_time.strftime("%Y-%m-%d %H:%M:%S.%f"),
+            "threshold": alert.threshold,
+            "value": alert.value,
+            "raw_payload": alert.raw_payload,
+        }
+        serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
