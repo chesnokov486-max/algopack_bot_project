@@ -143,6 +143,28 @@ data/signals.db
 
 Можно открыть через DB Browser for SQLite.
 
+### Экспорт без SQL
+Можно выгрузить сигналы в CSV и Excel:
+
+```bash
+python export_signals.py
+```
+
+Файлы будут созданы здесь:
+
+```text
+output/exports/signals_export.csv
+output/exports/signals_export.xlsx
+```
+
+Примеры:
+
+```bash
+python export_signals.py --limit 500
+python export_signals.py --ticker SBER
+python export_signals.py --market fo --min-score 60
+```
+
 Пример запроса:
 
 ```sql
