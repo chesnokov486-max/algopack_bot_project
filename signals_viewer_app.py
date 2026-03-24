@@ -122,7 +122,7 @@ def main() -> None:
 
     st.dataframe(
         shown,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "message": st.column_config.TextColumn("message", width="large"),
