@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import sqlite3
 from pathlib import Path
 
@@ -113,11 +114,15 @@ def main() -> None:
     col2.metric("Tickers", shown["ticker"].nunique())
     col3.metric("Avg score", round(float(shown["score"].mean()), 2) if not shown.empty else 0.0)
 
+    excel_buffer = io.BytesIO()
+    filtered.to_excel(excel_buffer, index=False)
+    excel_buffer.seek(0)
+
     st.download_button(
-        label="Download filtered CSV",
-        data=filtered.to_csv(index=False).encode("utf-8-sig"),
-        file_name="signals_filtered.csv",
-        mime="text/csv",
+        label="Download filtered XLSX",
+        data=excel_buffer.getvalue(),
+        file_name="signals_filtered.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
     st.dataframe(

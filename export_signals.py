@@ -11,7 +11,7 @@ from algopack_bot.config import load_settings
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Export signals.db to CSV and Excel for non-technical users."
+        description="Export signals.db to XLSX for non-technical users."
     )
     parser.add_argument(
         "--limit",
@@ -41,7 +41,7 @@ def parse_args() -> argparse.Namespace:
         "--output-dir",
         type=Path,
         default=Path("output") / "exports",
-        help="Directory where CSV and XLSX files will be saved.",
+        help="Directory where the XLSX file will be saved.",
     )
     return parser.parse_args()
 
@@ -102,14 +102,11 @@ def export_signals() -> None:
         print("No rows found for the selected filters.")
         return
 
-    csv_path = args.output_dir / "signals_export.csv"
     xlsx_path = args.output_dir / "signals_export.xlsx"
 
-    frame.to_csv(csv_path, index=False, encoding="utf-8-sig")
     frame.to_excel(xlsx_path, index=False)
 
     print(f"Rows exported: {len(frame)}")
-    print(f"CSV: {csv_path.resolve()}")
     print(f"Excel: {xlsx_path.resolve()}")
 
 

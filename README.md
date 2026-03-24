@@ -144,7 +144,7 @@ data/signals.db
 Можно открыть через DB Browser for SQLite.
 
 ### Экспорт без SQL
-Можно выгрузить сигналы в CSV и Excel:
+Можно выгрузить сигналы в Excel:
 
 ```bash
 python export_signals.py
@@ -153,7 +153,6 @@ python export_signals.py
 Файлы будут созданы здесь:
 
 ```text
-output/exports/signals_export.csv
 output/exports/signals_export.xlsx
 ```
 
@@ -185,7 +184,7 @@ http://localhost:8501
 - фильтр по confidence;
 - диапазон score;
 - поиск по тексту сообщения, причинам и raw payload;
-- кнопка скачивания отфильтрованного CSV.
+- кнопка скачивания отфильтрованного XLSX.
 
 Пример запроса:
 
