@@ -262,3 +262,4 @@ algopack_bot/services/context_builder.py
    - классификацию event_type;
    - score;
    - фильтры по конкретным тикерам.
+bot setup
